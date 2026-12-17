@@ -22,7 +22,6 @@ export const RULESET_RELEASES = 'release-tooling: release branches';
 export const LABELS = [
   { name: 'deployed', color: '1f883d', description: 'This release is live in production right now' },
   { name: 'release:conflict', color: 'd1242f', description: 'master could not be merged into this release automatically' },
-  { name: 'release:behind-production', color: 'bf8700', description: 'The release branch has commits newer than what is deployed' },
 ];
 
 /** The caller workflow files every product repo gets, with the owner filled in. */

@@ -143,3 +143,15 @@ test('outside enforce mode the release PR is opened without auto-merge', async (
   assert.deepEqual(github.state.autoMerge, []);
   assert.match(summarizeReleaseMerge(r), /Auto-merge off \(not in enforce mode\)/);
 });
+
+test('frozen releases (in production) are never synced, even when master moves', async () => {
+  setup();                                                  // master has moved past release/v2.16.0
+  sb.checkout('release/v2.16.0').tag('v2.16.0').push('v2.16.0').checkout('master'); // it went to production
+  const before = sb.originSha('release/v2.16.0');
+  const github = createFakeGitHub();
+  assert.deepEqual(await syncAllReleases({ git: sb.runner(), github, repository, mainBranch: 'master', identity }), []);
+  const r = await merged(sb.runner(), github);              // even if something did get merged in (admin bypass)
+  assert.equal(r.sync.status, 'frozen');
+  assert.equal(sb.originSha('release/v2.16.0'), before);
+  assert.match(summarizeReleaseMerge(r), /release is frozen/);
+});

@@ -35,6 +35,17 @@ export function createGitHub({ token, repository, apiUrl = 'https://api.github.c
     request,
     paginate,
 
+    /** True if the tag exists (a release's vX.Y.Z tag = it has been in production). */
+    async tagExists(tag) {
+      try {
+        await request('GET', `/repos/${repository}/git/ref/tags/${encodeURIComponent(tag)}`);
+        return true;
+      } catch (err) {
+        if (err.status === 404) return false;
+        throw err;
+      }
+    },
+
     /** PRs merged into `base`, as { number, head }. */
     async mergedPullsInto(base) {
       const pulls = await paginate(`/repos/${repository}/pulls?state=closed&base=${encodeURIComponent(base)}`);

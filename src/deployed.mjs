@@ -5,7 +5,6 @@
 //  - tag vX.Y.Z is created the first time a version is deployed
 import { parseVersion, formatVersion, releaseBranchName } from './versions.mjs';
 import { findReleasePr } from './release-pr.mjs';
-import { writeDeployedSha, syncBehindFlag } from './behind.mjs';
 
 export const DEPLOYED_LABEL = 'deployed';
 
@@ -57,16 +56,7 @@ export async function handleDeployed({ github, repository, payload, mainBranch =
   }
   if (!pr) warnings.push(`No open release PR for ${branch} (already merged, or never opened), so no label was added.`);
 
-  // Remember exactly which commit is live, then raise or clear "behind production".
-  let behind = false;
-  if (pr) {
-    const current = await github.request('GET', `/repos/${repository}/pulls/${pr.number}`);
-    await github.request('PATCH', `/repos/${repository}/pulls/${pr.number}`, { body: writeDeployedSha(current.body, sha) });
-    behind = (await syncBehindFlag(github, { repository, number: pr.number, deployedLabel: DEPLOYED_LABEL })).behind;
-  }
-  for (const number of removedFrom) await syncBehindFlag(github, { repository, number, deployedLabel: DEPLOYED_LABEL });
-
-  return { version: tag, sha, tagCreated, pr: pr?.number ?? null, removedFrom, behind, warnings };
+  return { version: tag, sha, tagCreated, pr: pr?.number ?? null, removedFrom, warnings };
 }
 
 async function refExists(github, repository, ref) {
@@ -85,7 +75,6 @@ export function summarizeDeployed(r) {
   lines.push(r.tagCreated ? `- Tag \`${r.version}\` created.` : `- Tag \`${r.version}\` already existed (redeploy or rollback).`);
   if (r.pr) lines.push(`- \`${DEPLOYED_LABEL}\` label is now on PR #${r.pr}.`);
   if (r.removedFrom.length) lines.push(`- Label removed from ${r.removedFrom.map((n) => `#${n}`).join(', ')}.`);
-  if (r.behind) lines.push('- ℹ️ The release branch has newer commits than what was deployed (flagged on the PR).');
   for (const w of r.warnings) lines.push(`- ⚠️ ${w}`);
   return lines.join('\n');
 }

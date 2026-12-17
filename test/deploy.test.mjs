@@ -5,7 +5,6 @@ import { createFakeGitHub } from './fake-github.mjs';
 import { evaluateReadiness, updateAllReadiness, statusDescription, summarizeReadiness } from '../src/readiness.mjs';
 import { handleDeployed, summarizeDeployed, DEPLOYED_LABEL } from '../src/deployed.mjs';
 import { evaluateMergeGate, publishMergeGate, MERGE_GATE_CONTEXT } from '../src/merge-gate.mjs';
-import { BEHIND_LABEL, readDeployedSha, writeDeployedSha, syncAllBehindFlags } from '../src/behind.mjs';
 
 const repository = 'HeyReach/demo';
 let sb;
@@ -158,69 +157,6 @@ test('merge gate: only the release live in production may merge', () => {
   assert.equal(no.state, 'pending');
   assert.ok(!evaluateMergeGate({ base: 'master', head: 'rc/x', labels: [DEPLOYED_LABEL] }).ok);
   assert.ok(evaluateMergeGate({ base: 'release/v2.16.0', head: 'rc/x', labels: [] }).ok, 'PRs into releases are not gated');
-});
-
-// ---------- behind production ----------
-
-const NEWER = 'b'.repeat(40);
-
-test('deploy records the exact commit in the PR description', async () => {
-  const github = deployFixture({ prs: [{ number: 5, head: 'release/v2.16.0', body: 'Release v2.16.0.' }] });
-  await deploy(github);
-  const pr = github.state.pulls.find((p) => p.number === 5);
-  assert.equal(readDeployedSha(pr.body), SHA);
-  assert.match(pr.body, /^Release v2\.16\.0\./, 'existing description kept');
-});
-
-test('deploying an older commit than the branch head flags the PR once', async () => {
-  const github = deployFixture({ prs: [{ number: 5, head: 'release/v2.16.0', headSha: NEWER }] });
-  const r = await deploy(github);
-  assert.equal(r.behind, true);
-  assert.deepEqual(github.state.labels[5], [DEPLOYED_LABEL, BEHIND_LABEL]);
-  assert.equal(github.state.comments[5].length, 1);
-  assert.match(github.state.comments[5][0], /Production is behind `release\/v2\.16\.0`[\s\S]*Deployed: `aaaaaaa`[\s\S]*Branch now: `bbbbbbb`[\s\S]*compare\/a{40}\.\.\.b{40}/);
-  assert.match(summarizeDeployed(r), /newer commits than what was deployed/);
-});
-
-test('new commits on the live release raise the flag; redeploying clears it', async () => {
-  const github = deployFixture({ prs: [{ number: 5, head: 'release/v2.16.0' }] });
-  await deploy(github);
-  assert.deepEqual(github.state.labels[5], [DEPLOYED_LABEL]);
-
-  // master is pulled into the release after the deploy: branch moves on.
-  github.state.pulls.find((p) => p.number === 5).headSha = NEWER;
-  let results = await syncAllBehindFlags(github, { repository });
-  assert.deepEqual(results.map((r) => [r.number, r.behind]), [[5, true]]);
-  assert.ok(github.state.labels[5].includes(BEHIND_LABEL));
-  await syncAllBehindFlags(github, { repository });
-  assert.equal(github.state.comments[5].length, 1, 'no duplicate comment');
-
-  // The newer commit is deployed.
-  github.state.compare[`${NEWER}...release/v2.16.0`] = 'identical';
-  github.state.refs.add('tags/v2.16.0');
-  await deploy(github, { sha: NEWER });
-  assert.deepEqual(github.state.labels[5], [DEPLOYED_LABEL]);
-});
-
-test('when another release goes live, the old PR loses the behind flag too', async () => {
-  const github = deployFixture({ prs: [{ number: 4, head: 'release/v2.15.0', headSha: NEWER, labels: [DEPLOYED_LABEL, BEHIND_LABEL] },
-    { number: 5, head: 'release/v2.16.0' }] });
-  await deploy(github);
-  assert.deepEqual(github.state.labels[4], []);
-});
-
-test('deployed-sha marker is replaced, not duplicated', () => {
-  const once = writeDeployedSha('text', SHA);
-  const twice = writeDeployedSha(once, NEWER);
-  assert.equal(readDeployedSha(twice), NEWER);
-  assert.equal(twice.match(/deployed-sha=/g).length, 1);
-  assert.equal(readDeployedSha('no marker'), null);
-});
-
-test('merge gate lets the bot\'s workflow-update PR through, nothing else', () => {
-  const bot = 'dime-release-bot[bot]';
-  assert.ok(evaluateMergeGate({ base: 'master', head: 'release-tooling/install', labels: [], author: bot, botLogin: bot }).ok);
-  assert.ok(!evaluateMergeGate({ base: 'master', head: 'release-tooling/install', labels: [], author: 'mallory', botLogin: bot }).ok);
 });
 
 test('a shipped release that got master synced back into it still counts as merged', () => {

@@ -10,7 +10,6 @@ import { onReleaseMerge, syncAllReleases, summarizeReleaseMerge, summarizeSync }
 import { updateAllReadiness, summarizeReadiness } from './readiness.mjs';
 import { handleDeployed, summarizeDeployed } from './deployed.mjs';
 import { evaluateMergeGate, publishMergeGate } from './merge-gate.mjs';
-import { syncAllBehindFlags } from './behind.mjs';
 import { scrapRelease, summarizeScrap } from './scrap.mjs';
 import { runCleanup, summarizeCleanup } from './cleanup.mjs';
 import { planMigration, applyMigration, summarizeMigration } from './migrate.mjs';
@@ -95,10 +94,6 @@ const commands = {
       git, github: github(), repository: env.GITHUB_REPOSITORY, mainBranch: env.MAIN_BRANCH || 'master',
     });
     writeSummary(summarizeReadiness(results));
-    const behind = (await syncAllBehindFlags(github(), { repository: env.GITHUB_REPOSITORY })).filter((r) => r.behind);
-    if (behind.length) {
-      writeSummary(`\nℹ️ Production is behind its release branch on PR ${behind.map((r) => `#${r.number}`).join(', ')}.`);
-    }
     return 0;
   },
 

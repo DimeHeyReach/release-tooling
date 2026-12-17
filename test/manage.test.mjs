@@ -68,7 +68,7 @@ test('warn: variable set, labels, settings, install PR, no rulesets', async () =
   const gh = fakeRepo();
   const r = await run(gh, 'warn');
   assert.equal(gh.s.variables.RELEASE_TOOLING_MODE, 'warn');
-  assert.deepEqual(gh.s.labels, ['deployed', 'release:conflict', 'release:behind-production']);
+  assert.deepEqual(gh.s.labels, ['deployed', 'release:conflict']);
   assert.deepEqual(gh.s.settings, { allow_auto_merge: true, allow_merge_commit: true });
   assert.equal(gh.s.pulls.length, 1);
   assert.equal(gh.s.pulls[0].head, INSTALL_BRANCH);

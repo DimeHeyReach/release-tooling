@@ -1,11 +1,18 @@
 // Automations that run without anyone clicking:
 //  - onReleaseMerge: an rc/* or hotfix/* PR was merged into a release
 //  - syncAllReleases: master changed, pull it into every open release
-import { parseReleaseBranch, isRcBranch, isHotfixBranch, compareVersions } from './versions.mjs';
+import { parseReleaseBranch, isRcBranch, isHotfixBranch, compareVersions, formatVersion } from './versions.mjs';
 import { findReleasePr, ensureReleasePr, enableAutoMerge, setConflictState } from './release-pr.mjs';
 
-/** Pull main into one release and update its PR's conflict label. */
+/** A release that has been in production has its vX.Y.Z tag: it is frozen. */
+export function isFrozen(git, branch) {
+  const v = parseReleaseBranch(branch);
+  return Boolean(v) && git.tags().includes(formatVersion(v));
+}
+
+/** Pull main into one release and update its PR's conflict label. Frozen releases are left alone. */
 export async function syncRelease({ git, github, repository, branch, mainBranch, identity, pr }) {
+  if (isFrozen(git, branch)) return { branch, status: 'frozen', files: [], pr: pr?.number ?? null };
   const result = git.mergeAndPush(mainBranch, branch, identity);
   pr ??= await findReleasePr(github, { repository, branch, mainBranch });
   if (pr) {
@@ -23,8 +30,9 @@ export async function syncAllReleases({ git, github, repository, mainBranch, ide
     .remoteBranches()
     .map((b) => ({ b, v: parseReleaseBranch(b) }))
     .filter((r) => r.v)
-    // Already shipped and merged: nothing to bring it up to date for.
+    // Already shipped and merged, or frozen (in production): nothing to bring up to date.
     .filter((r) => !git.isReleaseMerged(`origin/${mainBranch}`, `origin/${r.b}`))
+    .filter((r) => !isFrozen(git, r.b))
     .sort((x, y) => compareVersions(x.v, y.v))
     .map((r) => r.b);
   const results = [];
@@ -64,7 +72,7 @@ export async function onReleaseMerge({ git, github, repository, base, head, merg
 
 export function summarizeSync(results) {
   if (!results.length) return '## Nothing to sync: no open release branches.';
-  const icon = { 'up-to-date': '✅ already up to date', merged: '🔀 master merged in', conflict: '⚠️ conflict', error: '❌ error' };
+  const icon = { 'up-to-date': '✅ already up to date', merged: '🔀 master merged in', conflict: '⚠️ conflict', error: '❌ error', frozen: '🔒 frozen (in production)' };
   return [
     '## Master pulled into open releases',
     '',
@@ -81,7 +89,7 @@ export function summarizeReleaseMerge(r) {
   lines.push(`- ${r.prCreated ? 'Opened' : 'Using'} release PR #${r.pr}.`);
   lines.push(r.sync.status === 'conflict'
     ? `- ⚠️ master could not be merged in. Conflicts: ${r.sync.files.map((f) => `\`${f}\``).join(', ')}`
-    : `- master: ${r.sync.status === 'merged' ? 'merged in' : 'already up to date'}.`);
+    : `- master: ${{ merged: 'merged in', frozen: 'not synced, release is frozen (in production)' }[r.sync.status] ?? 'already up to date'}.`);
   if (r.autoMerge === false) lines.push('- Auto-merge off (not in enforce mode): merge the release PR by hand once approved.');
   else lines.push(r.autoMergeError ? `- ⚠️ Auto-merge not enabled: ${r.autoMergeError}` : '- Auto-merge enabled.');
   return lines.join('\n');
