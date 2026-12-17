@@ -66,19 +66,13 @@ The merge gate turns from yellow to green and, because it was approved, **the PR
 
 After the merge, Release automation pulls `master` into `release/v0.2.0` and its `release-ready` turns ✅.
 
-## 8. Production behind the branch
+## 8. A release in production is frozen
 
-Deploy `0.2.0` to production. Then merge a second RC into the live release:
+Open another RC PR into `release/v0.2.0` (deployed in step 7):
 
-```bash
-git checkout -b rc/late-fix master && echo "late" > late.txt && git add . && git commit -m "Late fix" && git push -u origin rc/late-fix
-```
+> ⛔ `release/v0.2.0` is already in production and frozen. For a fix: Create release → patch of v0.2.0, then open a hotfix/HR-<ticket> PR into the new patch release.
 
-PR `rc/late-fix` → `release/v0.2.0`, merge it. The branch is now ahead of what's live:
-
-> ℹ️ Production is behind `release/v0.2.0` (label + comment with a compare link)
-
-Deploy `0.2.0` again: the flag clears.
+That's the route for fixes: step 10.
 
 ## 9. Scrap a release
 

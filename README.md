@@ -9,8 +9,8 @@ All logic lives here. A product repo gets a handful of small workflow files (ins
 | Workflow | Started by | Does |
 |---|---|---|
 | **Create release** | Button: major / minor / patch | Works out the version, warns about unmerged releases, cuts `release/vX.Y.Z` |
-| **Release checks** | Every PR into `master` or `release/*` | *Release source check*: only `rc/*` (or `hotfix/HR-*` for patches) into releases, only `release/*` into master. *Release merge gate*: a release merges only while it's live |
-| **Release automation** | Merges into releases, pushes to `master` and `release/*` | Deletes the RC, pulls `master` into releases, opens the release → `master` PR with auto-merge, flags conflicts, updates `release-ready`, flags when production is behind |
+| **Release checks** | Every PR into `master` or `release/*` | *Release source check*: only `rc/*` (or `hotfix/HR-*` for patches) into releases, only `release/*` into master, nothing into a release that has been in production (frozen). *Release merge gate*: a release merges only while it's live |
+| **Release automation** | Merges into releases, pushes to `master` and `release/*` | Deletes the RC, pulls `master` into releases, opens the release → `master` PR with auto-merge, flags conflicts, updates `release-ready` |
 | **Release deployed** | Microtica's `deployed` event | Moves the `deployed` label, tags `vX.Y.Z` on first deploy |
 | **Scrap release** | Button: version | Burns the number (`scrapped/vX.Y.Z`), closes the PR, deletes the branch |
 | **Clean up releases** | Nightly (and a dry-run button) | Deletes release branches merged more than 90 days ago. Tags stay |
@@ -41,7 +41,6 @@ A second variable, `RELEASE_TOOLING_SINGLE_RC` (`true`/`false`, default off), al
 |---|---|---|
 | `deployed` | Label on the release PR | This release is live in production now. Moves on every deploy |
 | `release:conflict` | Label | `master` couldn't be merged into the release automatically |
-| `release:behind-production` | Label | The branch has commits newer than what's deployed |
 | `release-ready` | Commit status | Safe to deploy: contains `master`, every lower release is merged, scrapped or included, and no higher version has shipped already. Shipped releases show "Shipped" |
 | `source / Release source check` | Check | Required on `master` and `release/*` in enforce mode |
 | `Release merge gate` | Commit status on release PRs | 🟡 pending until the release is live, ✅ while it is. Required on `master` in enforce mode |
@@ -68,7 +67,7 @@ Node 20+, no dependencies. Git behaviour is tested against throwaway repos on di
 | `src/source-check.mjs`, `src/merge-gate.mjs` | PR checks |
 | `src/sync.mjs`, `src/release-pr.mjs` | RC merged, master sync, release PR and its labels |
 | `src/readiness.mjs` | `release-ready` |
-| `src/deployed.mjs`, `src/behind.mjs` | Deployed event, behind-production flag |
+| `src/deployed.mjs` | Deployed event |
 | `src/scrap.mjs`, `src/cleanup.mjs`, `src/migrate.mjs` | Scrap, cleanup, migration |
 | `src/manage.mjs` | Manage repo (modes, install PR, rulesets) |
 | `src/cli.mjs` | Entry point the workflows run: `node src/cli.mjs <command>` |
