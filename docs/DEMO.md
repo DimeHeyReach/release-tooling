@@ -68,7 +68,7 @@ After the merge, Release automation pulls `master` into `release/v0.2.0` and its
 
 ## 8. A release in production is frozen
 
-Open another RC PR into `release/v0.2.0` (deployed in step 7):
+**Simulate deploy** → `0.2.0`, production. Then open another RC PR into `release/v0.2.0`:
 
 > ⛔ `release/v0.2.0` is already in production and frozen. For a fix: Create release → patch of v0.2.0, then open a hotfix/HR-<ticket> PR into the new patch release.
 
