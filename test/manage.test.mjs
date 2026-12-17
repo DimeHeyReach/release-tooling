@@ -106,7 +106,7 @@ test('enforce: both rulesets created, bot can bypass on release branches only', 
   assert.deepEqual(byName[RULESET_MAIN].bypass_actors, []);
   assert.deepEqual(byName[RULESET_RELEASES].bypass_actors, [{ actor_id: 12345, actor_type: 'Integration', bypass_mode: 'always' }]);
   const checks = (rs) => rs.rules.find((x) => x.type === 'required_status_checks').parameters.required_status_checks.map((c) => c.context);
-  assert.deepEqual(checks(byName[RULESET_MAIN]), ['source / Release source check', 'source / Release merge gate']);
+  assert.deepEqual(checks(byName[RULESET_MAIN]), ['source / Release source check', 'Release merge gate']);
   assert.deepEqual(checks(byName[RULESET_RELEASES]), ['source / Release source check']);
   assert.ok(byName[RULESET_RELEASES].rules.some((x) => x.type === 'creation'), 'only the bot can create release branches');
 });

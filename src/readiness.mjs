@@ -1,8 +1,11 @@
 // "release-ready": may this release be deployed to production right now?
 //  1. it contains the current tip of master, and
 //  2. every lower release is merged into master, contained in this release,
-//     or scrapped (scrapped releases have no branch, so they never show up).
-import { parseReleaseBranch, compareVersions, formatVersion } from './versions.mjs';
+//     or scrapped (scrapped releases have no branch, so they never show up), and
+//  3. no higher version has shipped already: versions in production only go up.
+//     (Redeploying a version that already shipped is a rollback and is not
+//     checked here: a shipped release reports "Shipped".)
+import { parseReleaseBranch, parseVersion, compareVersions, formatVersion } from './versions.mjs';
 
 export const READY_CONTEXT = 'release-ready';
 
@@ -25,6 +28,11 @@ export function evaluateReadiness(git, branch, mainBranch = 'master') {
     .sort((x, y) => compareVersions(x.v, y.v));
   if (blocking.length) {
     problems.push(`not merged or scrapped yet: ${blocking.map((r) => formatVersion(r.v)).join(', ')}`);
+  }
+  // Release tags vX.Y.Z are created on first production deploy.
+  const shipped = git.tags().map((t) => parseVersion(t)).filter(Boolean).sort(compareVersions).at(-1);
+  if (shipped && compareVersions(version, shipped) < 0) {
+    problems.push(`${formatVersion(shipped)} already shipped, so this lower version can't go out after it: scrap this release`);
   }
   return { branch, ok: problems.length === 0, problems };
 }

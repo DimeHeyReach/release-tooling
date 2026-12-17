@@ -9,7 +9,7 @@ import { runSourceCheck } from './source-check.mjs';
 import { onReleaseMerge, syncAllReleases, summarizeReleaseMerge, summarizeSync } from './sync.mjs';
 import { updateAllReadiness, summarizeReadiness } from './readiness.mjs';
 import { handleDeployed, summarizeDeployed } from './deployed.mjs';
-import { evaluateMergeGate } from './merge-gate.mjs';
+import { evaluateMergeGate, publishMergeGate } from './merge-gate.mjs';
 import { syncAllBehindFlags } from './behind.mjs';
 import { scrapRelease, summarizeScrap } from './scrap.mjs';
 import { runCleanup, summarizeCleanup } from './cleanup.mjs';
@@ -159,7 +159,7 @@ const commands = {
     return 0;
   },
 
-  'merge-gate'() {
+  async 'merge-gate'() {
     const result = evaluateMergeGate({
       base: env.BASE_REF,
       head: env.HEAD_REF,
@@ -168,8 +168,10 @@ const commands = {
       author: env.PR_AUTHOR,
       botLogin: env.BOT_LOGIN,
     });
-    writeSummary(`## ${result.ok ? '✅' : '⛔'} ${result.message}`);
-    return result.ok ? 0 : 1;
+    await publishMergeGate(github(), { repository: env.GITHUB_REPOSITORY, sha: env.HEAD_SHA, result });
+    const icon = { success: '✅', pending: '🟡', failure: '⛔' }[result.state] ?? 'ℹ️';
+    writeSummary(`## ${icon} Release merge gate: ${result.message}`);
+    return 0; // the status itself blocks or allows the merge
   },
 };
 

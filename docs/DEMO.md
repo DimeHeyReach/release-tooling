@@ -36,7 +36,7 @@ Merge the PR. Within a minute, in **Release automation**:
 
 > Deleted `rc/demo-feature` · Opened release PR · master: already up to date · Auto-merge enabled
 
-A **"Release v0.1.0"** PR to `master` appears. Its *Release merge gate* is red: *not live in production*. Approve it now; it still can't merge.
+A **"Release v0.1.0"** PR to `master` appears. Its *Release merge gate* is yellow: *Waiting for production deploy*. Approve it now; it still can't merge.
 
 ## 5. Show that a higher release must wait
 
@@ -60,7 +60,7 @@ Run it again with **Proceed with unmerged releases** ticked: `release/v0.2.0` is
 
 > 🚀 v0.1.0 is live in production · Tag `v0.1.0` created · `deployed` label is now on the release PR
 
-The merge gate turns green and, because it was approved, **the PR merges itself**.
+The merge gate turns from yellow to green and, because it was approved, **the PR merges itself**.
 
 ## 7. Watch master flow into the next release
 

@@ -64,7 +64,7 @@ export function rulesets({ appId, mainBranch = 'master' }) {
           type: 'required_status_checks',
           parameters: {
             strict_required_status_checks_policy: false,
-            required_status_checks: [{ context: 'source / Release source check' }, { context: 'source / Release merge gate' }],
+            required_status_checks: [{ context: 'source / Release source check' }, { context: 'Release merge gate' }],
           },
         },
       ],

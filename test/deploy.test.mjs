@@ -4,7 +4,7 @@ import { createSandbox } from './sandbox.mjs';
 import { createFakeGitHub } from './fake-github.mjs';
 import { evaluateReadiness, updateAllReadiness, statusDescription, summarizeReadiness } from '../src/readiness.mjs';
 import { handleDeployed, summarizeDeployed, DEPLOYED_LABEL } from '../src/deployed.mjs';
-import { evaluateMergeGate } from '../src/merge-gate.mjs';
+import { evaluateMergeGate, publishMergeGate, MERGE_GATE_CONTEXT } from '../src/merge-gate.mjs';
 import { BEHIND_LABEL, readDeployedSha, writeDeployedSha, syncAllBehindFlags } from '../src/behind.mjs';
 
 const repository = 'HeyReach/demo';
@@ -154,7 +154,8 @@ test('merge gate: only the release live in production may merge', () => {
   assert.ok(evaluateMergeGate({ base: 'master', head: 'release/v2.16.0', labels: [DEPLOYED_LABEL] }).ok);
   const no = evaluateMergeGate({ base: 'master', head: 'release/v2.16.0', labels: ['release:conflict'] });
   assert.equal(no.ok, false);
-  assert.match(no.message, /not live in production/);
+  assert.match(no.message, /Waiting for production deploy/);
+  assert.equal(no.state, 'pending');
   assert.ok(!evaluateMergeGate({ base: 'master', head: 'rc/x', labels: [DEPLOYED_LABEL] }).ok);
   assert.ok(evaluateMergeGate({ base: 'release/v2.16.0', head: 'rc/x', labels: [] }).ok, 'PRs into releases are not gated');
 });
@@ -236,4 +237,34 @@ test('a shipped release shows as shipped, not "not ready", even after master mov
   const r = evaluateReadiness(sb.runner(), 'release/v2.16.0');
   assert.deepEqual([r.ok, r.shipped], [true, true]);
   assert.match(statusDescription(r), /^Shipped: already merged/);
+});
+
+test('no going backwards: a lower release cannot be deployed after a higher one shipped', () => {
+  twoReleases();
+  // 2.16.0 is empty-ish? No: it has its own commit. Ship 2.17.0 first (tag on deploy, then merged).
+  sb.checkout('release/v2.17.0').tag('v2.17.0').push('v2.17.0').checkout('master');
+  const r = evaluateReadiness(sb.runner(), 'release/v2.16.0');
+  assert.equal(r.ok, false);
+  assert.ok(r.problems.some((p) => /v2\.17\.0 already shipped.*scrap this release/.test(p)), r.problems.join(' | '));
+});
+
+test('a release that already has its own tag (deployed, not merged yet) is not blocked by it', () => {
+  twoReleases();
+  sb.checkout('release/v2.16.0').tag('v2.16.0').push('v2.16.0').checkout('master');
+  assert.ok(evaluateReadiness(sb.runner(), 'release/v2.16.0').ok);
+});
+
+test('merge gate states: pending (yellow) until deployed, success when live, failure for non-releases', async () => {
+  const gate = (head, labels = []) => evaluateMergeGate({ base: 'master', head, labels });
+  assert.equal(gate('release/v2.16.0').state, 'pending');
+  assert.match(gate('release/v2.16.0').message, /^Waiting for production deploy/);
+  assert.equal(gate('release/v2.16.0', [DEPLOYED_LABEL]).state, 'success');
+  assert.equal(gate('feature/x').state, 'failure');
+  assert.equal(evaluateMergeGate({ base: 'release/v2.16.0', head: 'rc/x', labels: [] }).state, null);
+
+  const github = createFakeGitHub();
+  await publishMergeGate(github, { repository, sha: 'c'.repeat(40), result: gate('release/v2.16.0') });
+  assert.deepEqual(github.state.statuses.map((x) => [x.context, x.state]), [[MERGE_GATE_CONTEXT, 'pending']]);
+  assert.equal(await publishMergeGate(github, { repository, sha: 'c'.repeat(40), result: { state: null } }), false);
+  assert.equal(github.state.statuses.length, 1, 'nothing published for PRs into releases');
 });

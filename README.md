@@ -42,9 +42,9 @@ A second variable, `RELEASE_TOOLING_SINGLE_RC` (`true`/`false`, default off), al
 | `deployed` | Label on the release PR | This release is live in production now. Moves on every deploy |
 | `release:conflict` | Label | `master` couldn't be merged into the release automatically |
 | `release:behind-production` | Label | The branch has commits newer than what's deployed |
-| `release-ready` | Commit status | Safe to deploy: contains `master`, and every lower release is merged, scrapped or included |
+| `release-ready` | Commit status | Safe to deploy: contains `master`, every lower release is merged, scrapped or included, and no higher version has shipped already. Shipped releases show "Shipped" |
 | `source / Release source check` | Check | Required on `master` and `release/*` in enforce mode |
-| `source / Release merge gate` | Check | Required on `master` in enforce mode |
+| `Release merge gate` | Commit status on release PRs | 🟡 pending until the release is live, ✅ while it is. Required on `master` in enforce mode |
 
 ## Docs
 
