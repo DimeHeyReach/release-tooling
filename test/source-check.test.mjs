@@ -91,7 +91,7 @@ test('the release bot\'s workflow-update PR may go into master; a look-alike may
 test('a release that has been in production is frozen: nothing may merge into it', async () => {
   const res = check('release/v2.16.0', 'rc/late', { frozen: true });
   assert.equal(res.ok, false);
-  assert.match(res.message, /already in production and frozen\. For a fix: Create release → patch of v2\.16\.0/);
+  assert.match(res.message, /already in production and frozen\. For a fix: Create release → patch \(one up from the version in production/);
   assert.ok(!check('release/v2.16.1', 'hotfix/HR-1_x', { frozen: true }).ok, 'hotfixes too: they go into the next patch');
 
   const asked = [];

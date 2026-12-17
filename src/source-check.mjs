@@ -28,10 +28,9 @@ export function evaluateSourceCheck({ base, head, number, mainBranch = 'master',
   }
 
   if (frozen) {
-    const v = formatVersion(version);
     return {
       ok: false,
-      message: `\`${base}\` is already in production and frozen. For a fix: Create release → patch of ${v}, then open a hotfix/HR-<ticket> PR into the new patch release.`,
+      message: `\`${base}\` is already in production and frozen. For a fix: Create release → patch (one up from the version in production, cut from master), then open a hotfix/HR-<ticket> PR into it.`,
     };
   }
 

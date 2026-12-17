@@ -8,7 +8,7 @@ All logic lives here. A product repo gets a handful of small workflow files (ins
 
 | Workflow | Started by | Does |
 |---|---|---|
-| **Create release** | Button: major / minor / patch | Works out the version, warns about unmerged releases, cuts `release/vX.Y.Z` |
+| **Create release** | Button: major / minor / patch | Works out the version (a patch is one up from the version in production), warns about unmerged releases, cuts `release/vX.Y.Z` from `master` |
 | **Release checks** | Every PR into `master` or `release/*` | *Release source check*: only `rc/*` (or `hotfix/HR-*` for patches) into releases, only `release/*` into master, nothing into a release that has been in production (frozen). *Release merge gate*: a release merges only while it's live |
 | **Release automation** | Merges into releases, pushes to `master` and `release/*` | Deletes the RC, pulls `master` into releases, opens the release → `master` PR with auto-merge, flags conflicts, updates `release-ready` |
 | **Release deployed** | Microtica's `deployed` event | Moves the `deployed` label, tags `vX.Y.Z` on first deploy |

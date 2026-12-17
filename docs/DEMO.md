@@ -70,7 +70,7 @@ After the merge, Release automation pulls `master` into `release/v0.2.0` and its
 
 **Simulate deploy** → `0.2.0`, production. Then open another RC PR into `release/v0.2.0`:
 
-> ⛔ `release/v0.2.0` is already in production and frozen. For a fix: Create release → patch of v0.2.0, then open a hotfix/HR-<ticket> PR into the new patch release.
+> ⛔ `release/v0.2.0` is already in production and frozen. For a fix: Create release → patch (one up from the version in production, cut from master), then open a hotfix/HR-<ticket> PR into it.
 
 That's the route for fixes: step 10.
 
@@ -84,7 +84,7 @@ Create release → minor again: you get **`v0.4.0`**. The scrapped number is nev
 
 ## 10. Hotfix
 
-Create release → **patch**, patch of `v0.2.0` → `release/v0.2.1`, cut from the release, not master. A `hotfix/HR-123_demo` PR into it is green; an `rc/...` PR is red.
+Create release → **patch** (tick Proceed if the live release isn't merged yet) → `release/v0.2.1`, one up from the version in production, cut from `master`. It can deploy only once the live release is merged. A `hotfix/HR-123_demo` PR into it is green; an `rc/...` PR is red.
 
 ## 11. Off switch
 
