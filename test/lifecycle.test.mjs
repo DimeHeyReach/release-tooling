@@ -40,14 +40,30 @@ test('scrap: marker created, PR commented and closed, branch deleted, number bur
   assert.equal(next.plan.branch, 'release/v2.17.0', 'the scrapped number is never reused');
 });
 
-test('scrap a live release: allowed, with a rollback reminder', async () => {
-  const github = releaseWithPr({ live: true });
-  const r = await scrapRelease({ git: sb.runner(), github, repository, version: '2.16.0' });
-  assert.equal(r.wasLive, true);
-  assert.match(github.state.comments[5][0], /still live in production: roll back in Microtica/);
-  assert.match(summarizeScrap(r), /still live in production/);
+test('the release live in production right now cannot be scrapped (recorded live version)', async () => {
+  const github = releaseWithPr();
+  github.state.variables.RELEASE_TOOLING_LIVE_VERSION = 'v2.16.0';
+  await assert.rejects(scrapRelease({ git: sb.runner(), github, repository, version: 'v2.16.0' }),
+    /v2\.16\.0 is live in production right now, so it can't be scrapped\. Roll back in Microtica first/);
+  assert.ok(sb.originBranches().includes('release/v2.16.0'), 'nothing deleted');
+  assert.throws(() => sb.originSha('scrapped/v2.16.0'), 'number not burned');
 });
 
+test('before any recorded deploy, the deployed label marks it as live', async () => {
+  const github = releaseWithPr({ live: true });
+  await assert.rejects(scrapRelease({ git: sb.runner(), github, repository, version: 'v2.16.0' }), /is live in production right now/);
+});
+
+test('after Microtica rolls back, the release that was live can be scrapped', async () => {
+  const github = releaseWithPr({ live: true });             // label still there from its deploy…
+  sb.checkout('release/v2.16.0').tag('v2.16.0').push('v2.16.0').checkout('master'); // …it had shipped…
+  github.state.variables.RELEASE_TOOLING_LIVE_VERSION = 'v2.15.0'; // …and the rollback moved production back
+  const r = await scrapRelease({ git: sb.runner(), github, repository, version: 'v2.16.0' });
+  assert.equal(r.wasDeployed, true);
+  assert.ok(!sb.originBranches().includes('release/v2.16.0'));
+  assert.match(summarizeScrap(r), /It had been in production before; its tag `v2\.16\.0` stays/);
+  assert.doesNotMatch(github.state.comments[5][0], /roll back/i, 'scrap no longer talks about rollbacks');
+});
 test('scrap refuses a release already merged into master', async () => {
   const github = releaseWithPr();
   sb.merge('release/v2.16.0').push('master');

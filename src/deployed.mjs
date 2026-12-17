@@ -3,8 +3,11 @@
 //  - only production counts
 //  - the deployed label moves to the release that is live now
 //  - tag vX.Y.Z is created the first time a version is deployed
+//  - the live version is recorded in the repo variable RELEASE_TOOLING_LIVE_VERSION
+//    (a rollback in Microtica is an ordinary deploy event, so it moves too)
 import { parseVersion, formatVersion, releaseBranchName } from './versions.mjs';
 import { findReleasePr } from './release-pr.mjs';
+import { LIVE_VARIABLE, setVariable } from './variables.mjs';
 
 export const DEPLOYED_LABEL = 'deployed';
 
@@ -56,6 +59,8 @@ export async function handleDeployed({ github, repository, payload, mainBranch =
   }
   if (!pr) warnings.push(`No open release PR for ${branch} (already merged, or never opened), so no label was added.`);
 
+  await setVariable(github, repository, LIVE_VARIABLE, tag);
+
   return { version: tag, sha, tagCreated, pr: pr?.number ?? null, removedFrom, warnings };
 }
 
@@ -75,6 +80,7 @@ export function summarizeDeployed(r) {
   lines.push(r.tagCreated ? `- Tag \`${r.version}\` created.` : `- Tag \`${r.version}\` already existed (redeploy or rollback).`);
   if (r.pr) lines.push(`- \`${DEPLOYED_LABEL}\` label is now on PR #${r.pr}.`);
   if (r.removedFrom.length) lines.push(`- Label removed from ${r.removedFrom.map((n) => `#${n}`).join(', ')}.`);
+  lines.push(`- Live version recorded: \`${r.version}\`.`);
   for (const w of r.warnings) lines.push(`- ⚠️ ${w}`);
   return lines.join('\n');
 }

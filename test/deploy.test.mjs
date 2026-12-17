@@ -219,3 +219,16 @@ test('merge gate: the bot\'s workflow update is not a release, so it is refused'
   const bot = 'dime-release-bot[bot]';
   assert.equal(evaluateMergeGate({ base: 'master', head: 'release-tooling/install', labels: [], author: bot, botLogin: bot }).state, 'failure');
 });
+
+test('every production deploy records the live version; a rollback moves it back', async () => {
+  const github = deployFixture({ prs: [{ number: 5, head: 'release/v2.16.0' }] });
+  const r = await deploy(github);
+  assert.equal(github.state.variables.RELEASE_TOOLING_LIVE_VERSION, 'v2.16.0');
+  assert.match(summarizeDeployed(r), /Live version recorded: `v2\.16\.0`/);
+  github.state.refs.add('tags/v2.15.0');
+  github.state.compare[`${SHA}...v2.15.0`] = 'identical';
+  await handleDeployed({ github, repository, payload: { version: '2.15.0', sha: SHA, environment: 'production' } });
+  assert.equal(github.state.variables.RELEASE_TOOLING_LIVE_VERSION, 'v2.15.0');
+  await handleDeployed({ github, repository, payload: { version: '2.16.0', sha: SHA, environment: 'staging' } });
+  assert.equal(github.state.variables.RELEASE_TOOLING_LIVE_VERSION, 'v2.15.0', 'staging never changes it');
+});

@@ -2,7 +2,7 @@
 export function createFakeGitHub({ repository = 'HeyReach/demo' } = {}) {
   const state = {
     pulls: [], labels: {}, comments: {}, deletedRefs: [], autoMerge: [], nextNumber: 100, autoMergeError: null,
-    statuses: [], refs: new Set(), createdRefs: [], compare: {},
+    statuses: [], refs: new Set(), createdRefs: [], compare: {}, variables: {},
   };
   const notFound = () => Object.assign(new Error('404 Not Found'), { status: 404 });
 
@@ -55,6 +55,11 @@ export function createFakeGitHub({ repository = 'HeyReach/demo' } = {}) {
         number: pr.number, body: pr.body ?? '', head: { ref: pr.head, sha: pr.headSha },
         labels: (state.labels[pr.number] ?? []).map((name) => ({ name })),
       };
+    }
+    if ((m = path.match(/\/actions\/variables(?:\/(\w+))?$/))) {
+      if (method === 'GET') { if (!(m[1] in state.variables)) throw notFound(); return { name: m[1], value: state.variables[m[1]] }; }
+      if (method === 'PATCH') { if (!(m[1] in state.variables)) throw notFound(); state.variables[m[1]] = body.value; return null; }
+      if (method === 'POST') { state.variables[body.name] = body.value; return null; }
     }
     if (method === 'POST' && path === '/graphql') {
       if (state.autoMergeError) return { errors: [{ message: state.autoMergeError }] };
