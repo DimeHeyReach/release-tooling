@@ -57,13 +57,22 @@ export function usedVersions({ branches = [], tags = [] }) {
 }
 
 /**
+ * The latest version deployed to production: the highest release tag vX.Y.Z
+ * (release tags are created on a version's first production deploy; scrapped
+ * markers don't count). Null if nothing has shipped yet.
+ */
+export function latestShipped(tags = []) {
+  return tags.map((t) => parseVersion(t)).filter(Boolean).sort(compareVersions).at(-1) ?? null;
+}
+
+/**
  * Next version for a bump.
  *  - major / minor: one above the highest version ever used.
- *  - patch: one above the highest patch in the line being patched
- *    (patching v2.16.0 gives v2.16.1 even if v2.17.0 exists).
- * `patchOf` is required for patch and must be a used version.
+ *  - patch: one patch above the latest deployed version (`shipped`), skipping
+ *    any patch number already used in that line (numbers are never reused).
+ *    Nothing deployed yet: nothing to patch.
  */
-export function nextVersion(bump, used, patchOf) {
+export function nextVersion(bump, used, shipped) {
   const highest = used.at(-1) ?? { major: 0, minor: 0, patch: 0 };
   switch (bump) {
     case 'major':
@@ -71,12 +80,10 @@ export function nextVersion(bump, used, patchOf) {
     case 'minor':
       return { major: highest.major, minor: highest.minor + 1, patch: 0 };
     case 'patch': {
-      if (!patchOf) throw new Error('A patch release needs the release it patches.');
-      if (!used.some((v) => compareVersions(v, patchOf) === 0)) {
-        throw new Error(`${formatVersion(patchOf)} does not exist, so it can't be patched.`);
-      }
-      const line = used.filter((v) => v.major === patchOf.major && v.minor === patchOf.minor);
-      return { ...patchOf, patch: line.at(-1).patch + 1 };
+      if (!shipped) throw new Error('Nothing has been deployed to production yet, so there is nothing to patch.');
+      const line = used.filter((v) => v.major === shipped.major && v.minor === shipped.minor);
+      const top = Math.max(shipped.patch, ...line.map((v) => v.patch));
+      return { major: shipped.major, minor: shipped.minor, patch: top + 1 };
     }
     default:
       throw new Error(`Unknown bump "${bump}". Use major, minor or patch.`);

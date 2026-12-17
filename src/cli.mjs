@@ -34,7 +34,6 @@ const commands = {
   'create-release'() {
     const result = createRelease(createGit(env.REPO_DIR), {
       bump: env.BUMP,
-      patchOf: env.PATCH_OF || undefined,
       mainBranch: env.MAIN_BRANCH || 'master',
       proceedWithUnmerged: env.PROCEED_WITH_UNMERGED === 'true',
     });

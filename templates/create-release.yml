@@ -7,14 +7,10 @@ on:
   workflow_dispatch:
     inputs:
       bump:
-        description: Which part of the version to bump
+        description: Which part of the version to bump (patch = one up from the version in production)
         type: choice
         options: [minor, major, patch]
         default: minor
-      patch_of:
-        description: Only for patch. The release to patch, e.g. v2.16.0
-        type: string
-        default: ''
       proceed_with_unmerged:
         description: Proceed with unmerged releases
         type: boolean
@@ -26,7 +22,6 @@ jobs:
     uses: HeyReach/release-tooling/.github/workflows/create-release.yml@v1
     with:
       bump: ${{ inputs.bump }}
-      patch_of: ${{ inputs.patch_of }}
       proceed_with_unmerged: ${{ inputs.proceed_with_unmerged }}
       # allowed_team: release-managers   # uncomment once the team exists
     secrets: inherit

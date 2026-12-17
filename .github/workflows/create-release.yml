@@ -9,10 +9,6 @@ on:
         description: major, minor or patch
         type: string
         required: true
-      patch_of:
-        description: Only for patch. The release to patch, e.g. v2.16.0
-        type: string
-        default: ''
       proceed_with_unmerged:
         description: Create it even if older releases are not merged into master
         type: boolean
@@ -99,7 +95,6 @@ jobs:
         env:
           REPO_DIR: repo
           BUMP: ${{ inputs.bump }}
-          PATCH_OF: ${{ inputs.patch_of }}
           PROCEED_WITH_UNMERGED: ${{ inputs.proceed_with_unmerged }}
           MAIN_BRANCH: ${{ inputs.main_branch }}
         run: node .release-tooling/src/cli.mjs create-release

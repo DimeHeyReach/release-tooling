@@ -204,3 +204,13 @@ test('merge gate states: pending (yellow) until deployed, success when live, fai
   assert.equal(await publishMergeGate(github, { repository, sha: 'c'.repeat(40), result: { state: null } }), false);
   assert.equal(github.state.statuses.length, 1, 'nothing published for PRs into releases');
 });
+
+test('a patch (cut from master) can deploy only after the live release is merged', () => {
+  sb = createSandbox();
+  sb.checkout('release/v2.16.0', { create: true }).commit('2.16').tag('v2.16.0').push('release/v2.16.0', 'v2.16.0'); // live, not merged
+  sb.checkout('master').checkout('release/v2.16.1', { create: true, from: 'master' }).commit('hotfix').push('release/v2.16.1').checkout('master');
+  assert.deepEqual(evaluateReadiness(sb.runner(), 'release/v2.16.1').problems, ['not merged or scrapped yet: v2.16.0']);
+  sb.merge('release/v2.16.0').push('master');                               // the live release is approved and merged
+  sb.checkout('release/v2.16.1').merge('master').push('release/v2.16.1').checkout('master'); // the bot pulls master in
+  assert.ok(evaluateReadiness(sb.runner(), 'release/v2.16.1').ok);
+});
