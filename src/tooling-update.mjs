@@ -1,8 +1,6 @@
-// The one non-release PR allowed into master: the workflow-file update that
-// Manage repo opens. Recognised by its branch AND by being opened by the
-// release bot itself, so naming a branch the same way isn't enough.
+// Branches Manage repo uses for the workflow files.
+//  - INSTALL_BRANCH: the first install (and updates in warn/off mode), as a PR to master.
+//  - UPDATE_RC: updates in enforce mode. There is no exception into master: an
+//    update rides the next release like any RC, and reaches master when it ships.
 export const INSTALL_BRANCH = 'release-tooling/install';
-
-export function isToolingUpdate({ head, author, botLogin }) {
-  return head === INSTALL_BRANCH && Boolean(botLogin) && author === botLogin;
-}
+export const UPDATE_RC = 'rc/release-tooling-update';

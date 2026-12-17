@@ -74,6 +74,8 @@ To ship a fix to every repo later, move `v1` to the new commit the same way.
 
 To turn a repo off: **Manage repo** → mode **off**.
 
+**Workflow updates in enforce mode.** Nothing but releases merges into `master`, so Manage repo puts an update on `rc/release-tooling-update` and opens a PR into the newest open release that hasn't been in production; it reaches `master` when that release ships. With no such release, the branch waits: open the PR when the next release is cut. For an update that can't wait, switch the repo to warn, merge it, then back to enforce.
+
 ## Moving from the personal test setup to the HeyReach org
 
 1. Create the release-tooling repo in the org and push this code.

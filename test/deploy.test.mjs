@@ -214,3 +214,8 @@ test('a patch (cut from master) can deploy only after the live release is merged
   sb.checkout('release/v2.16.1').merge('master').push('release/v2.16.1').checkout('master'); // the bot pulls master in
   assert.ok(evaluateReadiness(sb.runner(), 'release/v2.16.1').ok);
 });
+
+test('merge gate: the bot\'s workflow update is not a release, so it is refused', () => {
+  const bot = 'dime-release-bot[bot]';
+  assert.equal(evaluateMergeGate({ base: 'master', head: 'release-tooling/install', labels: [], author: bot, botLogin: bot }).state, 'failure');
+});

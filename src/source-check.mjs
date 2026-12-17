@@ -6,7 +6,6 @@
 //  - into a release that has been in production (has its vX.Y.Z tag): nothing.
 //    It is frozen; a fix goes into a new patch release instead.
 import { parseReleaseBranch, checkReleaseSource, isRcBranch, formatVersion } from './versions.mjs';
-import { isToolingUpdate } from './tooling-update.mjs';
 
 /**
  * Pure decision. `mergedIntoBase` is the list of PRs already merged into the
@@ -14,9 +13,6 @@ import { isToolingUpdate } from './tooling-update.mjs';
  */
 export function evaluateSourceCheck({ base, head, number, mainBranch = 'master', mergedIntoBase = [], singleRc = false, author, botLogin, frozen = false }) {
   if (base === mainBranch) {
-    if (isToolingUpdate({ head, author, botLogin })) {
-      return { ok: true, message: `Workflow update opened by ${botLogin}; may merge into ${mainBranch} once approved.` };
-    }
     return parseReleaseBranch(head)
       ? { ok: true, message: `\`${head}\` may merge into ${mainBranch}.` }
       : { ok: false, message: `Only release/vX.Y.Z branches may merge into ${mainBranch}, not "${head}".` };

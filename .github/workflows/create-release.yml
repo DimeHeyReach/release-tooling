@@ -9,6 +9,13 @@ on:
         description: major, minor or patch
         type: string
         required: true
+      patch_of:
+        # Retired: patches are always one up from the version in production.
+        # Still accepted (and ignored) so repos on an older copy of the
+        # Create release file keep working until their update ships.
+        description: No longer used
+        type: string
+        default: ''
       proceed_with_unmerged:
         description: Create it even if older releases are not merged into master
         type: boolean

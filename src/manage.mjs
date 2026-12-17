@@ -8,9 +8,10 @@
 // on repos with a protected default branch and someone always reviews it.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { INSTALL_BRANCH } from './tooling-update.mjs';
+import { INSTALL_BRANCH, UPDATE_RC } from './tooling-update.mjs';
+import { parseReleaseBranch, compareVersions, formatVersion } from './versions.mjs';
 
-export { INSTALL_BRANCH };
+export { INSTALL_BRANCH, UPDATE_RC };
 
 export const MODES = ['off', 'warn', 'enforce'];
 export const MODE_VARIABLE = 'RELEASE_TOOLING_MODE';
@@ -123,9 +124,10 @@ async function ensureLabels(github, repo) {
   }
 }
 
-/** Opens (or updates) a PR with any workflow files that are missing or out of date. */
-async function installFiles(github, repo, files, mainBranch) {
+/** Which workflow files are missing from, or out of date on, the main branch. */
+async function diffFiles(github, repo, files, mainBranch) {
   const changed = [];
+  const missing = [];
   for (const file of files) {
     let current = null;
     try {
@@ -133,43 +135,85 @@ async function installFiles(github, repo, files, mainBranch) {
       current = Buffer.from(res.content, 'base64').toString('utf8');
     } catch (err) {
       if (!isNotFound(err)) throw err;
+      missing.push(file.path);
     }
     if (current !== file.content) changed.push(file);
   }
-  if (!changed.length) return { pr: null, changed: [] };
+  return { changed, missing };
+}
 
+/** Puts the files on `branch` (cut from main if it doesn't exist yet; kept if it does). */
+async function writeBranch(github, repo, branch, files, mainBranch) {
   const base = await github.request('GET', `/repos/${repo}/git/ref/heads/${mainBranch}`);
   try {
-    await github.request('POST', `/repos/${repo}/git/refs`, { ref: `refs/heads/${INSTALL_BRANCH}`, sha: base.object.sha });
+    await github.request('POST', `/repos/${repo}/git/refs`, { ref: `refs/heads/${branch}`, sha: base.object.sha });
   } catch (err) {
-    // Branch exists from an earlier run: keep it and update the files on it.
-    // (Resetting it would leave the open PR empty for a moment, and GitHub closes empty PRs.)
+    // Exists from an earlier run: keep it and update the files on it.
+    // (Resetting it would leave an open PR empty for a moment, and GitHub closes empty PRs.)
     if (err.status !== 422) throw err;
   }
-  for (const file of changed) {
+  for (const file of files) {
     let sha;
     try {
-      sha = (await github.request('GET', `/repos/${repo}/contents/${file.path}?ref=${encodeURIComponent(INSTALL_BRANCH)}`)).sha;
+      sha = (await github.request('GET', `/repos/${repo}/contents/${file.path}?ref=${encodeURIComponent(branch)}`)).sha;
     } catch (err) {
       if (!isNotFound(err)) throw err;
     }
     await github.request('PUT', `/repos/${repo}/contents/${file.path}`, {
-      message: `Install release-tooling: ${file.path}`,
+      message: `Update release-tooling: ${file.path}`,
       content: Buffer.from(file.content).toString('base64'),
-      branch: INSTALL_BRANCH,
+      branch,
       ...(sha ? { sha } : {}),
     });
   }
+}
+
+/** The open PR from `head`, or a new one into `base`. */
+async function ensurePr(github, repo, head, base, title, body) {
   const owner = repo.split('/')[0];
-  const open = await github.request('GET', `/repos/${repo}/pulls?state=open&head=${encodeURIComponent(`${owner}:${INSTALL_BRANCH}`)}&base=${encodeURIComponent(mainBranch)}`);
-  if (open.length) return { pr: open[0].number, changed: changed.map((f) => f.path) };
-  const pr = await github.request('POST', `/repos/${repo}/pulls`, {
-    title: 'Install release-tooling workflows',
-    head: INSTALL_BRANCH,
-    base: mainBranch,
-    body: `Adds or updates the release process workflows:\n\n${changed.map((f) => `- \`${f.path}\``).join('\n')}\n\nOpened by the Manage repo workflow in release-tooling.`,
-  });
-  return { pr: pr.number, changed: changed.map((f) => f.path) };
+  const open = await github.request('GET', `/repos/${repo}/pulls?state=open&head=${encodeURIComponent(`${owner}:${head}`)}`);
+  if (open.length) return { number: open[0].number, base: open[0].base?.ref ?? base };
+  const pr = await github.request('POST', `/repos/${repo}/pulls`, { title, head, base, body });
+  return { number: pr.number, base };
+}
+
+/** Newest open major/minor release that hasn't been in production (not frozen), or null. */
+async function nextOpenRelease(github, repo) {
+  const refs = await github.request('GET', `/repos/${repo}/git/matching-refs/heads/release/`);
+  const releases = refs
+    .map((r) => r.ref.replace('refs/heads/', ''))
+    .map((b) => ({ b, v: parseReleaseBranch(b) }))
+    .filter((r) => r.v && r.v.patch === 0)
+    .sort((x, y) => compareVersions(y.v, x.v));
+  for (const r of releases) {
+    try {
+      await github.request('GET', `/repos/${repo}/git/ref/tags/${formatVersion(r.v)}`);
+    } catch (err) {
+      if (isNotFound(err)) return r.b; // no version tag: not frozen
+      throw err;
+    }
+  }
+  return null;
+}
+
+const fileList = (files) => files.map((f) => `- \`${f.path}\``).join('\n');
+
+/** warn/off (no branch rules): a PR straight into main. This is how the first install happens. */
+async function installViaMain(github, repo, changed, mainBranch) {
+  await writeBranch(github, repo, INSTALL_BRANCH, changed, mainBranch);
+  const pr = await ensurePr(github, repo, INSTALL_BRANCH, mainBranch, 'Install release-tooling workflows',
+    `Adds or updates the release process workflows:\n\n${fileList(changed)}\n\nOpened by the Manage repo workflow in release-tooling.`);
+  return { via: 'main', pr: pr.number, base: mainBranch, changed: changed.map((f) => f.path) };
+}
+
+/** enforce: no exception into main, so the update rides the next release as an RC. */
+async function installViaRc(github, repo, changed, mainBranch) {
+  await writeBranch(github, repo, UPDATE_RC, changed, mainBranch);
+  const target = await nextOpenRelease(github, repo);
+  if (!target) return { via: 'rc', pr: null, base: null, branch: UPDATE_RC, changed: changed.map((f) => f.path) };
+  const pr = await ensurePr(github, repo, UPDATE_RC, target, 'Update release-tooling workflows',
+    `Updates the release process workflows:\n\n${fileList(changed)}\n\nNothing merges into ${mainBranch} except releases, so this update ships with \`${target}\`.\nOpened by the Manage repo workflow in release-tooling.`);
+  return { via: 'rc', pr: pr.number, base: pr.base, branch: UPDATE_RC, changed: changed.map((f) => f.path) };
 }
 
 async function applyRulesets(github, repo, wanted, mode) {
@@ -219,6 +263,13 @@ export async function manageRepo({ github, repo, mode, templatesDir, appId, main
   if (!SINGLE_RC_CHOICES.includes(singleRc)) throw new Error(`Unknown one-RC choice "${singleRc}". Use ${SINGLE_RC_CHOICES.join(', ')}.`);
   const result = { repo, mode, install: null, rulesets: [], notes: [], autoMergeOff: [], autoMergeOn: [] };
 
+  const files = workflowFiles(templatesDir, repo.split('/')[0], { demo });
+  const diff = mode === 'off' ? null : await diffFiles(github, repo, files, mainBranch);
+  // Under enforce nothing but releases reaches main, so a first install there could never merge.
+  if (mode === 'enforce' && diff.missing.length) {
+    throw new Error('The release workflows are not installed in this repo yet. Run Manage repo in warn mode first, merge the PR it opens, then switch to enforce.');
+  }
+
   if (mode !== 'enforce') result.autoMergeOff = await setReleaseAutoMerge(github, repo, mainBranch, false);
 
   if (mode !== 'off') {
@@ -228,7 +279,9 @@ export async function manageRepo({ github, repo, mode, templatesDir, appId, main
     if (settings && settings.allow_auto_merge === false) {
       result.notes.push('GitHub did not allow auto-merge on this repo (its plan does not support it): approved release PRs must be merged by hand.');
     }
-    result.install = await installFiles(github, repo, workflowFiles(templatesDir, repo.split('/')[0], { demo }), mainBranch);
+    if (!diff.changed.length) result.install = { via: null, pr: null, changed: [] };
+    else if (mode === 'enforce') result.install = await installViaRc(github, repo, diff.changed, mainBranch);
+    else result.install = await installViaMain(github, repo, diff.changed, mainBranch);
   }
   await setVariable(github, repo, mode);
   // 'keep' leaves the rule as it is, so running Manage repo for other reasons never changes it.
@@ -249,7 +302,9 @@ export async function manageRepo({ github, repo, mode, templatesDir, appId, main
   }
   // Back in enforce (approval required again): restore auto-merge on open release PRs.
   if (mode === 'enforce' && result.rulesets.length) result.autoMergeOn = await setReleaseAutoMerge(github, repo, mainBranch, true);
-  if (result.install?.pr) result.notes.push(`Merge PR #${result.install.pr} to finish installing the workflows.`);
+  if (result.install?.via === 'main' && result.install.pr) result.notes.push(`Merge PR #${result.install.pr} to finish installing the workflows.`);
+  if (result.install?.via === 'rc' && result.install.pr) result.notes.push(`The workflow update ships with \`${result.install.base}\` (PR #${result.install.pr}): merge that PR into the release like any RC.`);
+  if (result.install?.via === 'rc' && !result.install.pr) result.notes.push(`No open release can take the workflow update yet. When the next release is cut, open a PR from \`${UPDATE_RC}\` into it.`);
   return result;
 }
 
@@ -258,9 +313,9 @@ export function summarizeManage(r) {
   const lines = [`## ${r.repo}: ${label}`, '', `- \`${MODE_VARIABLE}\` = \`${r.mode}\`.`];
   if (r.singleRc && r.singleRc !== 'keep') lines.push(`- One RC per release: ${r.singleRc} (\`${SINGLE_RC_VARIABLE}\` = \`${r.singleRc === 'on'}\`).`);
   if (r.install) {
-    lines.push(r.install.pr
-      ? `- Workflow files: PR #${r.install.pr} (${r.install.changed.length} file(s)).`
-      : '- Workflow files: already up to date.');
+    if (!r.install.changed.length) lines.push('- Workflow files: already up to date.');
+    else if (r.install.via === 'main') lines.push(`- Workflow files: PR #${r.install.pr} into ${r.install.base} (${r.install.changed.length} file(s)).`);
+    else lines.push(`- Workflow files: ${r.install.changed.length} file(s) on \`${r.install.branch}\`${r.install.pr ? `, PR #${r.install.pr} into \`${r.install.base}\`` : ''}.`);
     lines.push('- Labels created; merge commits allowed; auto-merge requested.');
   }
   if (r.autoMergeOff.length) lines.push(`- Auto-merge turned off on release PR ${r.autoMergeOff.map((n) => `#${n}`).join(', ')} (no approval is required outside enforce).`);

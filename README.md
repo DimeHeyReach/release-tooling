@@ -74,3 +74,5 @@ Node 20+, no dependencies. Git behaviour is tested against throwaway repos on di
 | `templates/` | Workflow files installed into product repos |
 
 Releases of this repo are tags (`v1`, …). Product repos pin `@v1`; move the `v1` tag to ship a fix to all of them.
+
+**Keep the shared workflows backward compatible.** A repo's own workflow files update only when a release ships, so they can lag behind `@v1` for days. When an input is retired, keep declaring it (marked as no longer used) and ignore its value, so older files keep working. Currently retired: `patch_of` on Create release.

@@ -6,16 +6,12 @@
 // makes every release branch look broken until it ships.
 import { parseReleaseBranch } from './versions.mjs';
 import { DEPLOYED_LABEL } from './deployed.mjs';
-import { isToolingUpdate } from './tooling-update.mjs';
 
 export const MERGE_GATE_CONTEXT = 'Release merge gate';
 
 /** state: 'success' | 'pending' | 'failure', or null when the PR doesn't target the main branch. */
 export function evaluateMergeGate({ base, head, labels, mainBranch = 'master', author, botLogin }) {
   if (base !== mainBranch) return { state: null, ok: true, message: `Not a PR into ${mainBranch}; nothing to check.` };
-  if (isToolingUpdate({ head, author, botLogin })) {
-    return { state: 'success', ok: true, message: `Workflow update opened by ${botLogin}; not a release, so no deploy needed.` };
-  }
   if (!parseReleaseBranch(head)) {
     return { state: 'failure', ok: false, message: `Only release branches may merge into ${mainBranch}.` };
   }

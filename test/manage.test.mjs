@@ -1,15 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import { manageRepo, summarizeManage, workflowFiles, rulesets, INSTALL_BRANCH, RULESET_MAIN, RULESET_RELEASES } from '../src/manage.mjs';
+import { manageRepo, summarizeManage, workflowFiles, rulesets, INSTALL_BRANCH, UPDATE_RC, RULESET_MAIN, RULESET_RELEASES } from '../src/manage.mjs';
 
 const templatesDir = fileURLToPath(new URL('../templates', import.meta.url));
 const repo = 'DimeHeyReach/release-process-demo';
+const INSTALLED = Object.fromEntries(workflowFiles(templatesDir, 'DimeHeyReach').map((f) => [f.path, f.content]));
 
 /** A tiny GitHub for the repo-management endpoints. */
-function fakeRepo({ files = {}, rulesetsForbidden = false, rulesetsUnavailable = false, autoMergeIgnored = false, existing = [] } = {}) {
+function fakeRepo({ files = INSTALLED, rulesetsForbidden = false, rulesetsUnavailable = false, autoMergeIgnored = false, existing = [], releases = [], tags = [] } = {}) {
   const s = { variables: {}, labels: [], settings: {}, files: { ...files }, branchFiles: {}, refs: { master: 'm'.repeat(40) },
-    pulls: [], rulesets: existing.map((r, i) => ({ id: i + 1, ...r })), calls: [], releasePulls: [], graphql: [] };
+    pulls: [], rulesets: existing.map((r, i) => ({ id: i + 1, ...r })), calls: [], releasePulls: [], graphql: [], releases, tags };
   const err = (status) => Object.assign(new Error(String(status)), { status });
   const request = async (method, path, body) => {
     s.calls.push(`${method} ${path}`);
@@ -31,12 +32,13 @@ function fakeRepo({ files = {}, rulesetsForbidden = false, rulesetsUnavailable =
     }
     if ((m = p.match(/^\/contents\/(.+)$/)) && method === 'PUT') { s.branchFiles[m[1]] = Buffer.from(body.content, 'base64').toString(); return {}; }
     if (p === '/git/ref/heads/master') return { object: { sha: s.refs.master } };
-    if (p === '/git/refs' && method === 'POST') { if (s.refs[INSTALL_BRANCH]) throw err(422); s.refs[INSTALL_BRANCH] = body.sha; return {}; }
-    if (p === `/git/refs/heads/${INSTALL_BRANCH}` && method === 'PATCH') { s.refs[INSTALL_BRANCH] = body.sha; return {}; }
+    if (p === '/git/refs' && method === 'POST') { const b = body.ref.replace('refs/heads/', ''); if (s.refs[b]) throw err(422); s.refs[b] = body.sha; return {}; }
+    if (p === '/git/matching-refs/heads/release/') return s.releases.map((b) => ({ ref: `refs/heads/${b}` }));
+    if ((m = p.match(/^\/git\/ref\/tags\/(.+)$/))) { if (!s.tags.includes(m[1])) throw err(404); return {}; }
     if (p.startsWith('/pulls?state=open&base=') && method === 'GET') return s.releasePulls;
     if (p.startsWith('/pulls?state=open') && method === 'GET') return s.pulls.filter((x) => x.state === 'open');
     if (path === '/graphql' && method === 'POST') { s.graphql.push(body.variables.id); return { data: {} }; }
-    if (p === '/pulls' && method === 'POST') { const pr = { number: s.pulls.length + 1, state: 'open', ...body }; s.pulls.push(pr); return pr; }
+    if (p === '/pulls' && method === 'POST') { const pr = { number: s.pulls.length + 1, state: 'open', ...body }; s.pulls.push(pr); return { ...pr, base: { ref: body.base } }; }
     if (p === '/rulesets' && method === 'GET') { if (rulesetsUnavailable) throw err(403); return s.rulesets; }
     if (p === '/rulesets' && method === 'POST') { if (rulesetsForbidden) throw err(403); s.rulesets.push({ id: s.rulesets.length + 10, ...body }); return {}; }
     if ((m = p.match(/^\/rulesets\/(\d+)$/))) {
@@ -65,7 +67,7 @@ test('templates get the right owner and the on/off guard', () => {
 });
 
 test('warn: variable set, labels, settings, install PR, no rulesets', async () => {
-  const gh = fakeRepo();
+  const gh = fakeRepo({ files: {} });
   const r = await run(gh, 'warn');
   assert.equal(gh.s.variables.RELEASE_TOOLING_MODE, 'warn');
   assert.deepEqual(gh.s.labels, ['deployed', 'release:conflict']);
@@ -74,7 +76,7 @@ test('warn: variable set, labels, settings, install PR, no rulesets', async () =
   assert.equal(gh.s.pulls[0].head, INSTALL_BRANCH);
   assert.equal(Object.keys(gh.s.branchFiles).length, 6);
   assert.deepEqual(gh.s.rulesets, []);
-  assert.match(summarizeManage(r), /warn \(reports only\)[\s\S]*PR #1 \(6 file\(s\)\)[\s\S]*Merge PR #1/);
+  assert.match(summarizeManage(r), /warn \(reports only\)[\s\S]*PR #1 into master \(6 file\(s\)\)[\s\S]*Merge PR #1/);
 });
 
 test('files already installed: no PR', async () => {
@@ -208,4 +210,31 @@ test('one-RC switch: on/off sets the variable, keep leaves it alone', async () =
   await run(gh, 'warn', { singleRc: 'off' });
   assert.equal(gh.s.variables.RELEASE_TOOLING_SINGLE_RC, 'false');
   await assert.rejects(run(gh, 'warn', { singleRc: 'yes' }), /Unknown one-RC choice/);
+});
+
+test('enforce on a repo without the workflows is refused, and changes nothing', async () => {
+  const gh = fakeRepo({ files: {} });
+  await assert.rejects(run(gh, 'enforce'), /not installed in this repo yet\. Run Manage repo in warn mode first/);
+  assert.ok(!gh.s.calls.some((c) => !c.startsWith('GET')), 'nothing written');
+});
+
+test('enforce: an update rides the newest open, unfrozen major/minor release as an RC', async () => {
+  const files = { ...INSTALLED, '.github/workflows/deployed.yml': 'old version' };
+  const gh = fakeRepo({ files, releases: ['release/v2.15.0', 'release/v2.16.0', 'release/v2.16.1', 'release/v2.17.0'], tags: ['v2.15.0', 'v2.17.0'] });
+  const r = await run(gh, 'enforce');
+  assert.deepEqual([r.install.via, r.install.base, r.install.changed], ['rc', 'release/v2.16.0', ['.github/workflows/deployed.yml']]);
+  assert.equal(gh.s.pulls[0].head, UPDATE_RC);
+  assert.equal(gh.s.pulls[0].base, 'release/v2.16.0', 'v2.17.0 is frozen (tagged), v2.16.1 is a patch');
+  assert.ok(gh.s.refs[UPDATE_RC], 'cut from master');
+  assert.ok(!gh.s.pulls.some((p) => p.base === 'master'), 'nothing goes to master');
+  assert.match(summarizeManage(r), /on `rc\/release-tooling-update`, PR #1 into `release\/v2\.16\.0`[\s\S]*ships with `release\/v2\.16\.0`/);
+});
+
+test('enforce: no open release yet, so the update waits on its RC branch', async () => {
+  const files = { ...INSTALLED, '.github/workflows/deployed.yml': 'old version' };
+  const gh = fakeRepo({ files, releases: ['release/v2.17.0'], tags: ['v2.17.0'] });
+  const r = await run(gh, 'enforce');
+  assert.equal(r.install.pr, null);
+  assert.equal(gh.s.pulls.length, 0);
+  assert.match(summarizeManage(r), /No open release can take the workflow update yet/);
 });
