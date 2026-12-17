@@ -12,7 +12,7 @@ All logic lives here. A product repo gets a handful of small workflow files (ins
 | **Release checks** | Every PR into `master` or `release/*` | *Release source check*: only `rc/*` (or `hotfix/HR-*` for patches) into releases, only `release/*` into master, nothing into a release that has been in production (frozen). *Release merge gate*: a release merges only while it's live |
 | **Release automation** | Merges into releases, pushes to `master` and `release/*` | Deletes the RC, pulls `master` into releases, opens the release → `master` PR with auto-merge, flags conflicts, updates `release-ready` |
 | **Release deployed** | Microtica's `deployed` event | Moves the `deployed` label, tags `vX.Y.Z` on first deploy |
-| **Scrap release** | Button: version | Burns the number (`scrapped/vX.Y.Z`), closes the PR, deletes the branch |
+| **Scrap release** | Button: version | Burns the number (`scrapped/vX.Y.Z`), closes the PR, deletes the branch. Never the release live in production (roll back in Microtica first) or one already merged |
 | **Clean up releases** | Nightly (and a dry-run button) | Deletes release branches merged more than 90 days ago. Tags stay |
 | **Simulate deploy** | Button (demo repos only) | Stands in for Microtica |
 

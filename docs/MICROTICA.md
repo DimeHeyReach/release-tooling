@@ -51,7 +51,9 @@ GitHub answers `204 No Content`. It then moves the `deployed` label, tags `vX.Y.
 
 ## Rollbacks
 
-Redeploying an older version is a normal production deploy: send M2 for the version and commit that are now live. M1 may refuse an old release (for example once `master` has moved on); for a rollback, Microtica may skip M1.
+Rolling back is Microtica's job; GitHub never asks for it. Redeploying an older version is a normal production deploy: send M2 for the version and commit that are now live. M1 may refuse an old release (for example once `master` has moved on); for a rollback, Microtica may skip M1.
+
+GitHub records the live version from every M2 (`RELEASE_TOOLING_LIVE_VERSION`). The release that was rolled back is then no longer live, and only then can it be scrapped in GitHub: Scrap refuses the release that is live right now.
 
 ## Failures
 
